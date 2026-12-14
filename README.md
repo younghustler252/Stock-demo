@@ -15,7 +15,7 @@ Open the local URL printed by Vite.
 
 - Customer: `investor@vestora.demo`
 - Password: `vestora123`
-- Admin: use the **Admin preview** control in the app navigation when enabled, or visit `#admin` after opening the demo.
+- Admin: `admin@vestora.demo` with any password of at least four characters, or use **Admin preview** from the customer workspace.
 
 The login is intentionally simulated. Any valid email and password of at least four characters will enter the customer demo.
 
