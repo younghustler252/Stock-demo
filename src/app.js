@@ -49,7 +49,7 @@ const navigate = (next) => {
     window.scrollTo(0, 0);
     render();
 };
-const button = (label, action, cls = "btn btn-primary", extra = "") => '<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+label+'</button>';
+const button = (label, action, cls = "btn btn-primary", extra = "") => '<button class="'+cls+'" '+(action === "plans" ? 'data-page="plans"' : 'data-action="'+action+'"')+' '+extra+'>'+label+'</button>';
 const status = (value) => '<span class="status '+value.toLowerCase()+'">'+value+'</span>';
 const navItem = (key, label, glyph) => '<button class="nav-link '+(page === key ? "active" : "")+'" data-page="'+key+'">'+icon(glyph)+'<span>'+label+'</span></button>';
 const brand = '<a class="brand" href="#home"><span class="brand-mark">v.</span><span>vestora<span class="brand-dot">.</span></span></a>';
