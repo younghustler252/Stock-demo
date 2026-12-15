@@ -7,6 +7,8 @@ const stored = localStorage.getItem("vestora-demo-state");
 const state = stored ? JSON.parse(stored) : structuredClone(seed);
 state.customers ||= structuredClone(customers).map((customer, index) => ({ ...customer, id: "USR-" + String(index + 1).padStart(4, "0"), profit: 0, wallet: 0 }));
 state.profitAssignments ||= [];
+const defaultCustomer = state.customers.find(customer => customer.email.toLowerCase() === seed.user.email.toLowerCase());
+if (defaultCustomer) { defaultCustomer.wallet ??= seed.wallet; defaultCustomer.transactions ||= structuredClone(seed.transactions); defaultCustomer.investments ||= structuredClone(seed.investments); defaultCustomer.name = seed.user.name; }
 let page = location.hash.replace("#", "") || "home";
 let role = localStorage.getItem("vestora-role") || "customer";
 let toastTimer;
@@ -33,7 +35,20 @@ const icon = (name, size = 18) => {
     return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name] || paths.grid)+'</svg>';
 };
 
-const save = () => localStorage.setItem("vestora-demo-state", JSON.stringify(state));
+const save = () => {
+    if (state.user?.email) {
+        let account = state.customers.find(customer => customer.email.toLowerCase() === state.user.email.toLowerCase());
+        if (!account) {
+            account = { id: "USR-" + String(Date.now()).slice(-6), name: state.user.name, email: state.user.email, invested: 0, profit: 0, wallet: 0, status: "Active", joined: new Date().toLocaleDateString("en-IN") };
+            state.customers.push(account);
+        }
+        account.name = state.user.name;
+        account.wallet = state.wallet;
+        account.transactions = structuredClone(state.transactions);
+        account.investments = structuredClone(state.investments);
+    }
+    localStorage.setItem("vestora-demo-state", JSON.stringify(state));
+};
 const toast = (message) => {
     let el = document.querySelector(".toast");
     if (!el) {
@@ -95,7 +110,7 @@ const mobileAdminItems = [["admin","Overview","grid"],["admin-customers","Users"
 
 function shell(content) {
     const nav = role === "admin" ? '<div class="nav-group"><small>ADMINISTRATION</small>'+adminItems.map(([k,l,g])=>navItem(k,l,g)).join("")+'</div>' : menuGroups.map(group=>'<div class="nav-group"><small>'+group.label+'</small>'+group.items.map(([k,l,g])=>navItem(k,l,g)).join("")+'</div>').join("");
-    return '<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="sidebar-brand">'+brand+'<button class="sidebar-close" data-action="close-menu">'+icon("close")+'</button></div><div class="workspace-label">'+(role === "admin" ? "ADMIN WORKSPACE" : "INVESTOR WORKSPACE")+'</div>'+nav+'<div class="sidebar-bottom"><div class="demo-callout"><span>✦</span><b>Demo environment</b><p>All balances and activity are simulated.</p></div><button class="nav-link" data-action="logout">'+icon("logout")+'<span>Sign out</span></button></div></aside><div class="main-area"><header class="topbar"><button class="mobile-menu top-menu" data-action="open-menu">'+icon("menu")+'</button><div class="breadcrumb">Workspace <span>/</span> <b>'+pageLabel()+'</b></div><div class="top-actions"><button class="text-link role-switch" data-page="${role === "admin" ? "dashboard" : "admin"}">${role === "admin" ? "Investor view" : "Admin preview"}</button><span class="demo-pill"><i></i> DEMO MODE</span><button class="icon-btn" data-page="notifications">'+icon("bell")+'<i></i></button><button class="user-menu" data-page="profile"><span class="user-avatar">'+(role === "admin" ? "AD" : initials(state.user.name))+'</span><span><b>'+(role === "admin" ? "Admin User" : state.user.name)+'</b><small>'+(role === "admin" ? "Administrator" : "Investor account")+'</small></span></button></div></header><main class="workspace">'+content+'</main><footer class="app-footer"><span>© 2026 Vestora · Demo environment</span><span>Illustrative data only. Not financial advice or a live investment service.</span></footer></div><nav class="mobile-bottom-nav" aria-label="Primary navigation">' + (role === "admin" ? mobileAdminItems : mobileCustomerItems).map(([key,label,glyph]) => '<button class="mobile-nav-item '+(page === key ? "active" : "")+'" data-page="'+key+'">'+icon(glyph,20)+'<span>'+label+'</span></button>').join("") + '</nav></div><div class="mobile-overlay" data-action="close-menu"></div>';
+    return '<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="sidebar-brand">'+brand+'<button class="sidebar-close" data-action="close-menu">'+icon("close")+'</button></div><div class="workspace-label">'+(role === "admin" ? "ADMIN WORKSPACE" : "INVESTOR WORKSPACE")+'</div>'+nav+'<div class="sidebar-bottom"><div class="demo-callout"><span>✦</span><b>Demo environment</b><p>All balances and activity are simulated.</p></div><button class="nav-link" data-action="logout">'+icon("logout")+'<span>Sign out</span></button></div></aside><div class="main-area"><header class="topbar"><button class="mobile-menu top-menu" data-action="open-menu">'+icon("menu")+'</button><div class="breadcrumb">Workspace <span>/</span> <b>'+pageLabel()+'</b></div><div class="top-actions"><button class="text-link role-switch" data-page="'"+(role === "admin" ? "dashboard" : "admin")+"'">'"+(role === "admin" ? "Investor view" : "Admin preview")+"'</button><span class="demo-pill"><i></i> DEMO MODE</span><button class="icon-btn" data-page="notifications">'+icon("bell")+'<i></i></button><button class="user-menu" data-page="profile"><span class="user-avatar">'+(role === "admin" ? "AD" : initials(state.user.name))+'</span><span><b>'+(role === "admin" ? "Admin User" : state.user.name)+'</b><small>'+(role === "admin" ? "Administrator" : "Investor account")+'</small></span></button></div></header><main class="workspace">'+content+'</main><footer class="app-footer"><span>© 2026 Vestora · Demo environment</span><span>Illustrative data only. Not financial advice or a live investment service.</span></footer></div><nav class="mobile-bottom-nav" aria-label="Primary navigation">' + (role === "admin" ? mobileAdminItems : mobileCustomerItems).map(([key,label,glyph]) => '<button class="mobile-nav-item '+(page === key ? "active" : "")+'" data-page="'+key+'">'+icon(glyph,20)+'<span>'+label+'</span></button>').join("") + '</nav></div><div class="mobile-overlay" data-action="close-menu"></div>';
 }
 function initials(name) { return name.split(" ").map(s=>s[0]).slice(0,2).join("").toUpperCase(); }
 function pageLabel() { return ({dashboard:"Dashboard",portfolio:"Portfolio",investments:"My investments",plans:"Explore plans",transactions:"Transactions",wallet:"Wallet",notifications:"Notifications",profile:"Profile & settings",support:"Help & support",admin:"Overview","admin-customers":"Customers","admin-plans":"Plan management","admin-investments":"Investments","admin-transactions":"Transactions","admin-withdrawals":"Withdrawals","admin-profits":"Assign profit"})[page] || "Dashboard"; }
@@ -189,8 +204,20 @@ document.addEventListener("submit", (event) => {
     if (form.id==="auth-form") {
         const email=data.get("email").trim();
         if (!email) return;
+        const existingAccount = state.customers.find(customer => customer.email.toLowerCase() === email.toLowerCase());
         if (page==="signup") state.user.name=data.get("name").trim();
+        else if (existingAccount) state.user.name=existingAccount.name;
+        else state.user.name=email.split("@")[0].replace(/[._-]/g, " ").replace(/\\b\\w/g, character => character.toUpperCase());
         state.user.email=email;
+        if (existingAccount) {
+            state.wallet = existingAccount.wallet ?? 0;
+            state.transactions = structuredClone(existingAccount.transactions || []);
+            state.investments = structuredClone(existingAccount.investments || []);
+        } else {
+            state.wallet = 0;
+            state.transactions = [];
+            state.investments = [];
+        }
         save();
         if (email.toLowerCase() === "admin@vestora.demo") {
             localStorage.setItem("vestora-role","admin"); role="admin"; navigate("admin"); toast("Welcome to the Vestora admin demo.");
@@ -204,7 +231,12 @@ document.addEventListener("submit", (event) => {
         const note = String(data.get("note") || "Demo profit assignment").trim() || "Demo profit assignment";
         if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) { toast("Enter a valid demo profit amount."); return; }
         const customer = state.customers.find(c => c.email === email);
-        if (customer) customer.profit = (customer.profit || 0) + amount;
+        if (customer) {
+            customer.profit = (customer.profit || 0) + amount;
+            customer.wallet = (customer.wallet || 0) + amount;
+            customer.transactions ||= [];
+            customer.transactions.unshift({ id:"PRF-"+Date.now().toString().slice(-7), type:"Profit", detail:note, amount, date:new Date().toLocaleDateString("en-IN"), status:"Completed" });
+        }
         if (email.toLowerCase() === state.user.email.toLowerCase()) {
             state.wallet += amount;
             state.transactions.unshift({ id:"PRF-"+Date.now().toString().slice(-7), type:"Profit", detail:note, amount, date:new Date().toLocaleDateString("en-IN"), status:"Completed" });
