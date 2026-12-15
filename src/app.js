@@ -1,231 +1,161 @@
 import { money, plans, seed, customers } from "./data.js";
 import "./styles.css";
 
-const app = document.querySelector("#app");
-const stored = localStorage.getItem("vestora-demo-state");
-const state = stored ? JSON.parse(stored) : structuredClone(seed);
-let page = location.hash.replace("#", "") || "home";
-let role = localStorage.getItem("vestora-role") || "customer";
+const root = document.querySelector("#app");
+const KEY = "vestora-state-v2";
+const saved = localStorage.getItem(KEY);
+const state = saved ? JSON.parse(saved) : {
+    user: { ...seed.user }, wallet: seed.wallet, investments: structuredClone(seed.investments),
+    transactions: structuredClone(seed.transactions), users: customers.map((user, index) => ({
+        ...user, id: "VS" + String(index + 1).padStart(4, "0"), wallet: index === 0 ? seed.wallet : 0,
+        profit: 0, investments: index === 0 ? structuredClone(seed.investments) : [], transactions: index === 0 ? structuredClone(seed.transactions) : []
+    })), profits: []
+};
+let page = location.hash.slice(1) || "home";
+let role = "investor";
 let toastTimer;
 
-const icon = (name, size = 18) => {
-    const paths = {
-        grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-        chart: '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-5 5"/>',
-        wallet: '<rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 9h18M16 14h2"/><path d="M7 5V3h12"/>',
-        layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
-        receipt: '<path d="M4 3h16v18l-4-2-4 2-4-2-4 2V3Z"/><path d="M8 8h8M8 12h8M8 16h4"/>',
-        bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
-        user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-        help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.6 2.6 0 1 1 4.5 1.8c-1.2 1.2-2 1.5-2 3M12 17h.01"/>',
-        settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',
-        logout: '<path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
-        arrow: '<path d="M5 12h14m-7-7 7 7-7 7"/>',
-        plus: '<path d="M12 5v14M5 12h14"/>',
-        menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-        close: '<path d="m18 6-12 12M6 6l12 12"/>',
-        shield: '<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',
-        spark: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-2-5.8L4 11l6-2.2L12 3Z"/><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8-1.2L19 14Z"/>'
-    };
-    return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[name] || paths.grid)+'</svg>';
+const save = () => {
+    const current = state.users.find(user => user.email.toLowerCase() === state.user.email.toLowerCase());
+    if (current) {
+        current.name = state.user.name;
+        current.wallet = state.wallet;
+        current.invested = state.investments.reduce((sum, item) => sum + item.principal, 0);
+        current.investments = structuredClone(state.investments);
+        current.transactions = structuredClone(state.transactions);
+    }
+    localStorage.setItem(KEY, JSON.stringify(state));
 };
-
-const save = () => localStorage.setItem("vestora-demo-state", JSON.stringify(state));
+const icon = (name) => ({home:"⌂", investments:"◈", wallet:"▣", profile:"◎", users:"♧", chart:"↗", arrow:"↗", plus:"+", logout:"↗", bell:"◌"})[name] || "•";
 const toast = (message) => {
-    let el = document.querySelector(".toast");
-    if (!el) {
-        el = document.createElement("div");
-        el.className = "toast";
-        document.body.append(el);
-    }
-    el.textContent = message;
-    el.classList.add("show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    let node = document.querySelector(".toast");
+    if (!node) { node = document.createElement("div"); node.className = "toast"; document.body.append(node); }
+    node.textContent = message; node.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove("show"), 2600);
 };
-const navigate = (next) => {
-    page = next;
-    location.hash = next;
-    window.scrollTo(0, 0);
-    render();
-};
-const button = (label, action, cls = "btn btn-primary", extra = "") => '<button class="'+cls+'" '+(action === "plans" ? 'data-page="plans"' : 'data-action="'+action+'"')+' '+extra+'>'+label+'</button>';
-const status = (value) => '<span class="status '+value.toLowerCase()+'">'+value+'</span>';
-const navItem = (key, label, glyph) => '<button class="nav-link '+(page === key ? "active" : "")+'" data-page="'+key+'">'+icon(glyph)+'<span>'+label+'</span></button>';
-const brand = '<a class="brand" href="#home"><span class="brand-mark">v.</span><span>vestora<span class="brand-dot">.</span></span></a>';
-
+const go = (next) => { page = next; location.hash = next; render(); window.scrollTo(0, 0); };
+const button = (label, target, cls = "button button-primary") => '<button class="' + cls + '" data-go="' + target + '">' + label + '</button>';
+const navItems = () => role === "admin"
+    ? [["admin","Overview","home"],["admin-users","Users","users"],["admin-plans","Plans","investments"],["admin-profits","Profits","chart"]]
+    : [["dashboard","Home","home"],["investments","Investments","investments"],["wallet","Wallet","wallet"],["profile","Profile","profile"]];
+const bottomNav = () => '<nav class="bottom-nav">' + navItems().map(([target,label,glyph]) => '<button data-go="' + target + '" class="' + (page === target ? "selected" : "") + '"><span>' + icon(glyph) + '</span><small>' + label + '</small></button>').join("") + '</nav>';
+const header = (label) => '<header class="app-header"><a class="wordmark" href="#dashboard"><i>V</i> vestora</a><span>' + label + '</span><button class="avatar" data-go="profile">' + (state.user.name || "V").slice(0,1).toUpperCase() + '</button></header>';
+const shell = (content, label = "Your account") => '<div class="app-view">' + header(label) + '<main class="app-content">' + content + '</main>' + bottomNav() + '</div>';
+const field = (label,name,type="text",placeholder="") => '<label class="field">' + label + '<input name="' + name + '" type="' + type + '" placeholder="' + placeholder + '" required></label>';
+const planCard = (plan, index) => '<article class="plan-tile tone-' + (index % 3) + '"><div class="plan-top"><span>' + plan.category + '</span><b>' + plan.days + ' DAYS</b></div><h3>' + plan.name + '</h3><p>' + plan.description + '</p><div class="plan-foot"><div><small>Start from</small><strong>' + money(plan.amount) + '</strong></div><div><small>Illustrative return</small><strong>' + plan.rate + '%</strong></div></div><button data-invest="' + plan.id + '" class="plan-action">View plan <span>↗</span></button></article>';
 function landing() {
-    return '<div class="site-nav wrap">'+brand+'<nav><a href="#how">How it works</a><a href="#opportunities">Opportunities</a><a href="#about">Why Vestora</a><a href="#faq">FAQs</a></nav><div class="nav-actions"><button class="btn btn-ghost" data-page="login">Log in</button><button class="btn btn-primary" data-page="signup">Get started '+icon("arrow",15)+'</button></div><button class="mobile-menu" data-action="mobile-nav">'+icon("menu")+'</button></div>'+
-    '<main><section class="hero wrap"><div class="hero-copy"><div class="eyebrow"><span class="pulse"></span> A clearer way to explore investing</div><h1>Make your money<br/>move with <em>meaning.</em></h1><p class="hero-lede">A more considered investing experience. Explore illustrative opportunities, follow your portfolio and build confidence in every step.</p><div class="hero-actions">'+button('Explore the platform '+icon("arrow",16),"signup")+'<button class="btn btn-secondary" data-page="login">View live demo</button></div><div class="hero-proof"><div class="avatar-stack"><span>AM</span><span>DS</span><span>KR</span><span>+</span></div><div><strong>Designed around your goals</strong><small>Simple tools. Clear information. You in control.</small></div></div></div>'+
-    '<div class="hero-visual"><div class="visual-glow"></div><div class="portfolio-card"><div class="portfolio-top"><span>PORTFOLIO OVERVIEW</span><span class="live-tag"><i></i> DEMO DATA</span></div><div class="portfolio-label">Illustrative portfolio value</div><div class="portfolio-value">₹1,42,850 <span>+8.42%</span></div><div class="chart-wrap">'+chart([18,24,21,32,29,42,38,51,47,61,57,73,68,84,78,92])+'</div><div class="chart-foot"><span>01 NOV</span><span>15 NOV</span><span>01 DEC</span><span>14 DEC</span></div><div class="asset-row"><div><span class="asset-icon mint-bg">↗</span><span><b>Growth Select</b><small>Illustrative · 30 days</small></span></div><strong>₹29,500</strong></div><div class="asset-row"><div><span class="asset-icon gold-bg">◈</span><span><b>Wealth Builder</b><small>Illustrative · 60 days</small></span></div><strong>₹62,000</strong></div></div><div class="floating-note"><span class="note-icon">✦</span><div><b>Clarity at every step</b><small>Understand before you invest</small></div></div><div class="visual-caption">Illustrative interface · Not actual investment performance</div></div></section>'+
-    '<section class="trust-strip"><div class="wrap trust-inner"><span>BUILT FOR CLARITY</span><b>'+icon("shield",17)+' Transparent by design</b><b>'+icon("chart",17)+' Insightful portfolio tools</b><b>'+icon("layers",17)+' Flexible plan discovery</b><b>'+icon("user",17)+' Your goals, your pace</b></div></section>'+
-    '<section class="section wrap" id="about"><div class="section-heading"><div><div class="eyebrow">A BETTER WAY TO BEGIN</div><h2>Investing should feel<br/>less complicated.</h2></div><p>Vestora brings your investment journey into one calm, considered space — from exploring opportunities to understanding your progress.</p></div><div class="feature-grid"><article class="feature-card feature-large"><span class="feature-icon">'+icon("chart",22)+'</span><h3>Your money, in perspective.</h3><p>See your portfolio value, allocations and illustrative performance in one easy-to-understand view.</p><div class="mini-bars"><i style="height:35%"></i><i style="height:53%"></i><i style="height:45%"></i><i style="height:70%"></i><i style="height:61%"></i><i style="height:88%"></i><i style="height:76%"></i><i style="height:100%"></i></div></article><article class="feature-card"><span class="feature-icon blue-icon">'+icon("layers",22)+'</span><h3>Explore with context.</h3><p>Compare sample opportunities with clear timelines, amounts and risk notes.</p><div class="feature-stat">03 <small>sample plans</small></div></article><article class="feature-card"><span class="feature-icon gold-icon">'+icon("shield",22)+'</span><h3>Clarity comes first.</h3><p>Understand the assumptions behind every illustrative figure. No hidden promises.</p><div class="feature-stat">100% <small>demo transparency</small></div></article></div></section>'+
-    '<section class="section soft-section" id="how"><div class="wrap"><div class="center-heading"><div class="eyebrow">A SIMPLE JOURNEY</div><h2>From curious to confident.</h2><p>Three simple steps to explore the Vestora experience.</p></div><div class="steps-grid"><article><span>01</span><div class="step-icon">'+icon("user",22)+'</div><h3>Create your space</h3><p>Set up a demo profile and get a personal view of your investment journey.</p></article><article><span>02</span><div class="step-icon">'+icon("layers",22)+'</div><h3>Explore opportunities</h3><p>Review sample plans, compare terms and understand the risk information.</p></article><article><span>03</span><div class="step-icon">'+icon("chart",22)+'</div><h3>Track your progress</h3><p>See your holdings, transaction history and illustrative portfolio performance.</p></article></div></div></section>'+
-    '<section class="section wrap" id="opportunities"><div class="section-heading"><div><div class="eyebrow">EXPLORE THE POSSIBILITIES</div><h2>Sample plans. Clear details.</h2></div><p>Explore fictional investment examples created to demonstrate how opportunities could be presented inside the platform.</p></div><div class="plan-grid">'+plans.map(planCard).join("")+'</div><div class="center-cta">'+button('Explore all sample plans '+icon("arrow",16),"plans","btn btn-secondary")+'</div><p class="disclaimer">All plans, amounts and projected returns shown are fictional illustrative examples, not offers or expected results.</p></section>'+
-    '<section class="stats-section"><div class="wrap stats-inner"><div><div class="eyebrow">THE EXPERIENCE AT A GLANCE</div><h2>Designed for a more<br/>informed investor.</h2><p>These are product-demo metrics, not live platform or financial performance data.</p></div><div class="stat-items"><div><strong>3</strong><span>Illustrative plans</span></div><div><strong>24/7</strong><span>Demo access</span></div><div><strong>₹0</strong><span>Real money involved</span></div><div><strong>100%</strong><span>Simulated activity</span></div></div></div></section>'+
-    '<section class="section wrap testimonials"><div class="center-heading"><div class="eyebrow">A THOUGHTFUL EXPERIENCE</div><h2>Made to feel more human.</h2><p>Fictional feedback written for this product demonstration.</p></div><div class="quote-grid"><article><div class="stars">★★★★★</div><p>“I can finally understand what I am looking at without feeling overwhelmed by numbers.”</p><div class="person"><span>PS</span><div><b>Priya S.</b><small>Demo persona · Bengaluru</small></div></div></article><article><div class="stars">★★★★★</div><p>“The way the plans are explained makes it much easier to compare the details.”</p><div class="person"><span>RK</span><div><b>Rahul K.</b><small>Demo persona · Pune</small></div></div></article><article><div class="stars">★★★★★</div><p>“A clean experience that puts the important information where I expect it.”</p><div class="person"><span>AM</span><div><b>Ananya M.</b><small>Demo persona · Mumbai</small></div></div></article></div></section>'+
-    '<section class="faq-section" id="faq"><div class="wrap faq-layout"><div><div class="eyebrow">GOOD QUESTIONS</div><h2>A little more<br/>peace of mind.</h2><p>Some helpful answers about this prototype.</p></div><div class="faq-list">'+[['Is Vestora a real investment service?','No. Vestora is a frontend demonstration only. It is not a licensed or operational investment service.'],['Are the returns guaranteed?','No. All plans and projected returns are fictional examples used to demonstrate the interface. They are not forecasts, guarantees or investment advice.'],['Can I deposit or withdraw money?','You can explore simulated deposit and withdrawal flows. No payment gateway, bank transfer or real transaction is connected.'],['What happens to my demo account?','Demo data is stored locally in your browser. Do not enter real passwords, banking details or sensitive personal information.']].map(([q,a])=>'<details><summary>'+q+'<span>+</span></summary><p>'+a+'</p></details>').join("")+'</div></div></section></main>'+
-    '<section class="legal-note wrap" id="terms"><div><div class="eyebrow">TERMS OF USE</div><h3>A demonstration, not a financial service.</h3><p>Vestora is a fictional frontend prototype. Nothing on this website is an offer, solicitation, recommendation or promise of returns. No real investment, payment, deposit or withdrawal can be made through this demo.</p></div></section><section class="legal-note wrap" id="privacy"><div><div class="eyebrow">PRIVACY</div><h3>Your demo data stays in this browser.</h3><p>Sample profile and activity data are stored locally using browser storage. Do not submit real passwords, bank details or sensitive personal information. Clearing browser storage or resetting the demo removes the sample state.</p></div></section><footer class="footer"><div class="wrap"><div class="footer-top"><div>'+brand+'<p>A more considered way to explore your financial future.</p></div><div><b>Explore</b><a href="#how">How it works</a><a href="#opportunities">Sample plans</a><a href="#faq">FAQs</a></div><div><b>Company</b><a href="#about">About Vestora</a><a href="#terms">Terms of use</a><a href="#privacy">Privacy</a></div><div><b>Get in touch</b><a href="mailto:hello@vestora.demo">hello@vestora.demo</a><span>Demo experience only</span></div></div><div class="footer-bottom"><span>© 2026 Vestora. Product demonstration.</span><span>Not a financial institution · No real investments</span></div></div></footer>';
+    return '<div class="landing"><header class="landing-nav"><a class="wordmark" href="#"><i>V</i> vestora</a><nav><a href="#features">Why Vestora</a><a href="#plans">Plans</a></nav><div class="nav-actions">' + button("Log in","login","button button-quiet") + button("Get started","signup") + '</div></header><main><section class="hero wrap"><div class="hero-copy"><span class="kicker"><i></i> A clearer way to grow</span><h1>Make your money<br><em>move with purpose.</em></h1><p>Explore curated investment opportunities, follow your progress and keep your financial journey in one place.</p><div class="hero-buttons">' + button("Start investing ↗","signup") + button("Explore plans ↓","plans","button button-outline") + '</div><div class="hero-trust"><span>✳ Thoughtful choices</span><span>✳ Simple tracking</span><span>✳ Clear insights</span></div></div><div class="hero-art"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="hero-card"><div class="hero-card-head"><span>PORTFOLIO SNAPSHOT</span><b>↗</b></div><small>Illustrative portfolio value</small><strong>₹2,48,650</strong><div class="hero-growth">↗ 8.42% <span>sample movement</span></div><svg viewBox="0 0 420 140" preserveAspectRatio="none"><path d="M0 115 C35 108 42 70 78 82 S130 108 155 73 S205 95 240 55 S290 70 315 37 S370 48 420 8" fill="none" stroke="#b7f36a" stroke-width="4" stroke-linecap="round"/><path d="M0 115 C35 108 42 70 78 82 S130 108 155 73 S205 95 240 55 S290 70 315 37 S370 48 420 8 L420 140 L0 140Z" fill="url(#area)" opacity=".18"/><defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#b7f36a"/><stop offset="1" stop-color="#b7f36a" stop-opacity="0"/></linearGradient></defs></svg><div class="hero-card-foot"><span>INVESTED <b>₹1,80,000</b></span><span>RETURNS <b>+₹18,650</b></span></div></div><div class="float-chip">✦ Built around your goals</div></div></section><section class="ticker"><span>INVEST WITH CLARITY</span><b>✳</b><span>STAY IN CONTROL</span><b>✳</b><span>GROW WITH INTENTION</span></section><section class="feature-section wrap" id="features"><span class="kicker">THE VESTORA EXPERIENCE</span><h2>Everything in its<br><em>right place.</em></h2><div class="feature-row"><article><i>01</i><h3>Find your direction</h3><p>Explore straightforward plans with clear terms and simple comparisons.</p></article><article><i>02</i><h3>See the whole picture</h3><p>Keep your investments, wallet and activity together in one view.</p></article><article><i>03</i><h3>Stay in control</h3><p>Follow progress and manage your account without unnecessary complexity.</p></article></div></section><section class="landing-plans" id="plans"><div class="wrap"><div class="section-title"><div><span class="kicker">EXPLORE OPPORTUNITIES</span><h2>Find a plan that<br><em>fits your pace.</em></h2></div>' + button("See all plans ↗","signup","button button-outline") + '</div><div class="plan-grid">' + plans.map(planCard).join("") + '</div></div></section></main><footer class="landing-footer"><a class="wordmark" href="#"><i>V</i> vestora</a><span>Invest with intention.</span><span>© 2026 Vestora</span></footer></div>';
 }
-
-function chart(values) {
-    const points = values.map((v,i) => (i*100/(values.length-1))+","+(100-v)).join(" ");
-    return '<svg class="line-chart" viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#75c9a8" stop-opacity=".26"/><stop offset="100%" stop-color="#75c9a8" stop-opacity="0"/></linearGradient></defs><path d="M '+points+' L 100 100 L 0 100 Z" fill="url(#fill)"/><polyline points="'+points+'" fill="none" stroke="#75c9a8" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function auth(kind) {
+    return '<div class="auth-screen"><a class="wordmark" href="#"><i>V</i> vestora</a><section class="auth-card"><span class="kicker">' + (kind === "login" ? "WELCOME BACK" : "YOUR NEXT CHAPTER") + '</span><h1>' + (kind === "login" ? "Good to see you." : "Let’s get started.") + '</h1><p>' + (kind === "login" ? "Sign in to pick up where you left off." : "Create your Vestora account in a few simple steps.") + '</p><form id="auth-form">' + (kind === "signup" ? field("Your name","name","text","Full name") : "") + field("Email address","email","email","you@example.com") + field("Password","password","password","Enter password") + '<label class="field">Continue as<select name="role"><option value="investor">Investor</option><option value="admin">Administrator</option></select></label><button class="button button-primary button-wide">' + (kind === "login" ? "Sign in" : "Create account") + ' ↗</button></form><div class="auth-switch">' + (kind === "login" ? 'New to Vestora? <a href="#signup">Create an account</a>' : 'Already have an account? <a href="#login">Sign in</a>') + '</div><small class="auth-note">This experience uses sample account data. No real funds or investments are processed.</small></section></div>';
 }
-
-function planCard(plan) {
-    return '<article class="plan-card '+(plan.featured ? "featured" : "")+'"><div class="plan-card-top"><span class="plan-tag">'+plan.category+'</span>'+(plan.featured ? '<span class="popular">POPULAR</span>' : '')+'</div><h3>'+plan.name+'</h3><p>'+plan.description+'</p><div class="plan-amount">'+money(plan.amount)+'<small>Minimum amount</small></div><div class="plan-metrics"><div><span>Duration</span><b>'+plan.days+' days</b></div><div><span>Illustrative return</span><b class="green">'+plan.rate+'%</b></div><div><span>Risk profile</span><b>'+plan.risk+'</b></div></div><button class="btn '+(plan.featured ? "btn-primary" : "btn-secondary")+' full" data-action="plan-'+plan.id+'">View plan details '+icon("arrow",15)+'</button></article>';
+function investorHome() {
+    const invested = state.investments.reduce((sum, item) => sum + item.principal, 0);
+    const active = state.investments.filter(item => item.status === "Active").length;
+    return '<div class="greeting"><div><span class="kicker">YOUR OVERVIEW</span><h1>Hello, ' + state.user.name.split(" ")[0] + ' <span>✳</span></h1><p>Here’s how your portfolio is looking.</p></div><span class="date-pill">15 DEC 2026</span></div><section class="balance-card"><div class="balance-head"><span>TOTAL PORTFOLIO VALUE</span><span class="balance-live">● OVERVIEW</span></div><strong>' + money(invested + 6850) + '</strong><div class="balance-change">↗ ₹6,850 <span>illustrative growth</span></div><div class="balance-bottom"><div><small>Amount invested</small><b>' + money(invested) + '</b></div><div><small>Active plans</small><b>' + active + '</b></div><div><small>Wallet balance</small><b>' + money(state.wallet) + '</b></div></div><div class="balance-decoration"></div></section><div class="quick-actions"><button data-go="plans"><i>＋</i><span>Explore plans</span></button><button data-go="wallet"><i>↗</i><span>Add funds</span></button><button data-go="investments"><i>◈</i><span>My plans</span></button></div><section class="content-section"><div class="section-line"><h2>Your investments</h2><button data-go="investments">View all ↗</button></div>' + (state.investments.length ? state.investments.slice(0,3).map(item => '<article class="investment-row"><div class="investment-icon">◈</div><div class="investment-info"><b>' + item.plan + '</b><small>' + item.id + ' · ' + item.days + ' days</small></div><div class="investment-amount"><b>' + money(item.principal) + '</b><small>' + item.status + '</small></div></article>').join("") : '<p class="muted">Your investments will appear here.</p>') + '</section><section class="content-section"><div class="section-line"><h2>Discover plans</h2><button data-go="plans">Explore ↗</button></div><div class="mini-plan-row">' + plans.slice(0,2).map((plan,index)=>planCard(plan,index)).join("") + '</div></section>';
 }
-
-function auth(mode) {
-    return '<div class="auth-page"><div class="auth-side"><div class="auth-brand">'+brand+'</div><div class="auth-message"><div class="eyebrow">YOUR NEXT CHAPTER STARTS HERE</div><h1>Make room for<br/><em>what’s next.</em></h1><p>Explore your goals with a clearer, calmer investing experience.</p><div class="auth-mini-card"><span>✦</span><div><b>Thoughtful by design</b><small>A demo platform built around clarity.</small></div></div></div><div class="auth-side-foot">VESTORA · PRODUCT DEMONSTRATION</div></div><div class="auth-main"><button class="back-link" data-page="home">← Back to website</button><div class="auth-form-wrap"><div class="eyebrow">'+(mode === "login" ? "WELCOME BACK" : "START EXPLORING")+'</div><h2>'+(mode === "login" ? "Welcome back." : "Create your account.")+'</h2><p>'+(mode === "login" ? "Sign in to continue to your demo dashboard." : "A few details to set up your demo space.")+'</p><form id="auth-form">'+(mode === "signup" ? '<label>Full name<input name="name" placeholder="e.g. Aarav Mehta" required /></label>' : '')+'<label>Email address<input name="email" type="email" placeholder="you@example.com" value="'+(mode === "login" ? "investor@vestora.demo" : "")+'" required /></label><label>Password<input name="password" type="password" placeholder="Enter any demo password" value="'+(mode === "login" ? "vestora123" : "")+'" required minlength="4" /></label>'+(mode === "signup" ? '<label class="check-label"><input type="checkbox" required /> I understand this is a simulated demo platform.</label>' : '<div class="form-between"><span>Demo access</span><b>investor@vestora.demo</b></div>')+'<button class="btn btn-primary full" type="submit">'+(mode === "login" ? "Sign in to dashboard" : "Create demo account")+' '+icon("arrow",16)+'</button></form><div class="auth-switch">'+(mode === "login" ? 'New to Vestora? <button data-page="signup">Create an account</button>' : 'Already have a demo account? <button data-page="login">Sign in</button>')+'</div><div class="auth-disclaimer">'+icon("shield",15)+' Demo only. Never enter real financial or banking credentials.</div></div></div></div>';
+function investmentsPage() {
+    return '<div class="page-intro"><span class="kicker">YOUR PORTFOLIO</span><h1>Investments</h1><p>All your active and completed plans, in one place.</p></div><div class="investment-summary"><span>Total invested</span><strong>' + money(state.investments.reduce((sum,item)=>sum+item.principal,0)) + '</strong></div>' + state.investments.map(item => '<article class="holding-card"><div class="holding-top"><span class="holding-symbol">◈</span><span class="status-tag">' + item.status + '</span></div><h3>' + item.plan + '</h3><div class="holding-amount">' + money(item.principal) + '</div><div class="holding-details"><span>Projected value <b>' + money(item.projected) + '</b></span><span>Duration <b>' + item.days + ' days</b></span></div><div class="progress-track"><i style="width:' + item.progress + '%"></i></div><small class="muted">' + item.progress + '% complete</small></article>').join("") + '<div class="page-cta">' + button("Explore more plans ↗","plans") + '</div>';
 }
-
-const menuGroups = [
-    { label: "OVERVIEW", items: [["dashboard","Dashboard","grid"],["portfolio","Portfolio","chart"],["investments","My investments","layers"]] },
-    { label: "MONEY", items: [["plans","Explore plans","chart"],["transactions","Transactions","receipt"],["wallet","Wallet","wallet"]] },
-    { label: "YOUR SPACE", items: [["notifications","Notifications","bell"],["profile","Profile & settings","user"],["support","Help & support","help"]] }
-];
-const adminItems = [["admin","Overview","grid"],["admin-customers","Customers","user"],["admin-plans","Plan management","layers"],["admin-investments","Investments","chart"],["admin-transactions","Transactions","receipt"],["admin-withdrawals","Withdrawals","wallet"]];
-
-function shell(content) {
-    const nav = role === "admin" ? '<div class="nav-group"><small>ADMINISTRATION</small>'+adminItems.map(([k,l,g])=>navItem(k,l,g)).join("")+'</div>' : menuGroups.map(group=>'<div class="nav-group"><small>'+group.label+'</small>'+group.items.map(([k,l,g])=>navItem(k,l,g)).join("")+'</div>').join("");
-    return '<div class="app-shell"><aside class="sidebar" id="sidebar"><div class="sidebar-brand">'+brand+'<button class="sidebar-close" data-action="close-menu">'+icon("close")+'</button></div><div class="workspace-label">'+(role === "admin" ? "ADMIN WORKSPACE" : "INVESTOR WORKSPACE")+'</div>'+nav+'<div class="sidebar-bottom"><div class="demo-callout"><span>✦</span><b>Demo environment</b><p>All balances and activity are simulated.</p></div><button class="nav-link" data-action="logout">'+icon("logout")+'<span>Sign out</span></button></div></aside><div class="main-area"><header class="topbar"><button class="mobile-menu top-menu" data-action="open-menu">'+icon("menu")+'</button><div class="breadcrumb">Workspace <span>/</span> <b>'+pageLabel()+'</b></div><div class="top-actions"><button class="text-link role-switch" data-page="${role === "admin" ? "dashboard" : "admin"}">${role === "admin" ? "Investor view" : "Admin preview"}</button><span class="demo-pill"><i></i> DEMO MODE</span><button class="icon-btn" data-page="notifications">'+icon("bell")+'<i></i></button><button class="user-menu" data-page="profile"><span class="user-avatar">'+(role === "admin" ? "AD" : initials(state.user.name))+'</span><span><b>'+(role === "admin" ? "Admin User" : state.user.name)+'</b><small>'+(role === "admin" ? "Administrator" : "Investor account")+'</small></span></button></div></header><main class="workspace">'+content+'</main><footer class="app-footer"><span>© 2026 Vestora · Demo environment</span><span>Illustrative data only. Not financial advice or a live investment service.</span></footer></div></div><div class="mobile-overlay" data-action="close-menu"></div>';
+function plansPage() {
+    return '<div class="page-intro"><span class="kicker">EXPLORE</span><h1>Choose your next move.</h1><p>Compare the options and explore what fits your goals.</p></div><div class="plan-grid">' + plans.map(planCard).join("") + '</div>';
 }
-function initials(name) { return name.split(" ").map(s=>s[0]).slice(0,2).join("").toUpperCase(); }
-function pageLabel() { return ({dashboard:"Dashboard",portfolio:"Portfolio",investments:"My investments",plans:"Explore plans",transactions:"Transactions",wallet:"Wallet",notifications:"Notifications",profile:"Profile & settings",support:"Help & support",admin:"Overview","admin-customers":"Customers","admin-plans":"Plan management","admin-investments":"Investments","admin-transactions":"Transactions","admin-withdrawals":"Withdrawals"})[page] || "Dashboard"; }
-function pageHead(kicker,title,desc,action="") { return '<div class="page-heading"><div><div class="eyebrow">'+kicker+'</div><h1>'+title+'</h1><p>'+desc+'</p></div>'+action+'</div>'; }
-function metric(label,value,change,glyph,kind="") { return '<article class="metric-card"><div class="metric-top"><span>'+label+'</span><span class="metric-icon '+kind+'">'+icon(glyph,18)+'</span></div><strong>'+value+'</strong><small class="metric-change">'+change+'</small></article>'; }
-function table(headers, rows) { return '<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows+'</tbody></table></div>'; }
-function transactionRows(items) { return items.map(t=>'<tr><td><b>'+t.detail+'</b><small>'+t.id+'</small></td><td>'+t.type+'</td><td>'+t.date+'</td><td class="'+(t.amount > 0 ? "green" : "")+'">'+(t.amount > 0 ? "+" : "−")+money(Math.abs(t.amount))+'</td><td>'+status(t.status)+'</td></tr>').join(""); }
-function dashboard() {
-    const invested = state.investments.reduce((sum,i)=>sum+i.principal,0);
-    const active = state.investments.filter(i=>i.status === "Active");
-    const value = invested + 6850;
-    return pageHead("MONDAY, 14 DECEMBER 2026","Good evening, "+state.user.name.split(" ")[0]+".","Here’s a snapshot of your investment journey.",button("Explore plans "+icon("arrow",15),"plans"))+
-    '<div class="demo-banner">'+icon("shield",18)+'<div><b>You’re exploring a demo environment</b><span>All figures, returns and transactions are fictional and simulated.</span></div><span>DEMO ONLY</span></div>'+
-    '<div class="metrics-grid">'+metric("Portfolio value",money(value),'<span class="positive">↗ 8.42%</span> illustrative change',"chart") + metric("Total invested",money(invested),"Across all sample investments","layers","blue-icon")+metric("Illustrative profit / loss","+₹6,850",'<span class="positive">↗ 5.1%</span> sample growth',"spark","gold-icon")+metric("Active investments",active.length,"Currently in progress","grid")+'</div>'+
-    '<div class="dashboard-grid"><section class="panel performance-panel"><div class="panel-heading"><div><h3>Portfolio performance</h3><p>Illustrative portfolio movement</p></div><select class="period-select" id="chart-period"><option>6 months</option><option>30 days</option><option>7 days</option></select></div><div class="chart-summary"><strong>'+money(value)+'</strong><span>+₹6,850 (5.1%)</span></div><div class="dashboard-chart">'+chart([24,30,27,38,34,45,42,54,49,63,59,69,66,78,74,91])+'</div><div class="chart-axis"><span>JUL</span><span>AUG</span><span>SEP</span><span>OCT</span><span>NOV</span><span>DEC</span></div></section><section class="panel allocation-panel"><div class="panel-heading"><div><h3>Investment mix</h3><p>Based on sample principal</p></div></div><div class="donut"><div><b>₹85k</b><small>Total invested</small></div></div><div class="legend"><span><i class="mint-dot"></i> Growth Select <b>29%</b></span><span><i class="blue-dot"></i> Steady Start <b>12%</b></span><span><i class="gold-dot"></i> Wealth Builder <b>59%</b></span></div></section></div>'+
-    '<div class="dashboard-grid lower-grid"><section class="panel"><div class="panel-heading"><div><h3>Recent transactions</h3><p>Your latest demo activity</p></div><button class="text-link" data-page="transactions">View all '+icon("arrow",14)+'</button></div>'+table(["DESCRIPTION","TYPE","DATE","AMOUNT","STATUS"],transactionRows(state.transactions.slice(0,4)))+'</section><section class="panel quick-panel"><div class="panel-heading"><div><h3>Quick actions</h3><p>Pick up where you left off</p></div></div><button class="quick-action" data-page="plans"><span class="quick-icon mint-bg">'+icon("plus")+'</span><span><b>Explore investments</b><small>Browse sample plans</small></span>'+icon("arrow",16)+'</button><button class="quick-action" data-page="wallet"><span class="quick-icon blue-bg">'+icon("wallet")+'</span><span><b>Manage wallet</b><small>View simulated balance</small></span>'+icon("arrow",16)+'</button><button class="quick-action" data-page="portfolio"><span class="quick-icon gold-bg">'+icon("chart")+'</span><span><b>View holdings</b><small>See portfolio breakdown</small></span>'+icon("arrow",16)+'</button></section></div>';
+function walletPage() {
+    return '<div class="page-intro"><span class="kicker">YOUR MONEY</span><h1>Wallet</h1><p>Manage your available balance and recent activity.</p></div><section class="wallet-card"><small>AVAILABLE BALANCE</small><strong>' + money(state.wallet) + '</strong><span>Vestora account</span><div class="wallet-orb"></div></section><div class="wallet-forms"><form id="deposit-form" class="form-panel"><h3>Add funds</h3><p>Enter an amount to simulate a wallet deposit.</p>' + field("Amount (₹)","amount","number","Minimum ₹100") + '<button class="button button-primary button-wide">Add funds ↗</button></form><form id="withdraw-form" class="form-panel"><h3>Withdraw</h3><p>Request a simulated withdrawal from your wallet.</p>' + field("Amount (₹)","amount","number","Enter amount") + '<button class="button button-outline button-wide">Request withdrawal</button></form></div><section class="content-section"><div class="section-line"><h2>Recent activity</h2></div>' + state.transactions.slice(0,6).map(transactionRow).join("") + '</section>';
 }
-function plansPage() { return pageHead("INVESTMENT OPPORTUNITIES","Explore sample plans","Compare illustrative investment examples. Review the terms and risk information before exploring.")+'<div class="demo-banner">'+icon("info",18)+'<div><b>Illustrative examples only</b><span>Projected returns are fictional, not guaranteed and not a representation of actual market performance.</span></div></div><div class="plan-grid app-plan-grid">'+plans.map(planCard).join("")+'</div>'; }
-function investmentsPage() { return pageHead("YOUR JOURNEY","My investments","Track active and completed sample investments.")+'<div class="metrics-grid compact-metrics">'+metric("Total investments",state.investments.length,"All sample plans","layers")+metric("Active",state.investments.filter(i=>i.status==="Active").length,"Currently running","chart")+metric("Completed",state.investments.filter(i=>i.status==="Completed").length,"Matured examples","shield")+'</div><section class="panel table-panel"><div class="panel-heading"><div><h3>Investment records</h3><p>All figures are illustrative</p></div></div>'+table(["INVESTMENT","PRINCIPAL","PROJECTED VALUE","DURATION","PROGRESS","STATUS"],state.investments.map(i=>'<tr><td><b>'+i.plan+'</b><small>'+i.id+'</small></td><td>'+money(i.principal)+'</td><td class="green">'+money(i.projected)+'</td><td>'+i.days+' days</td><td><div class="progress"><i style="width:'+i.progress+'%"></i></div><small>'+i.progress+'%</small></td><td>'+status(i.status)+'</td></tr>').join(""))+'</section>'; }
-function portfolioPage() { const total=state.investments.reduce((s,i)=>s+i.principal,0); return pageHead("PORTFOLIO","Your holdings","A consolidated view of your simulated investment positions.")+'<div class="metrics-grid">'+metric("Total principal",money(total),"Across sample holdings","layers")+metric("Illustrative current value",money(total+6850),"Includes sample growth","chart")+metric("Sample gain","+₹6,850","Not actual profit","spark")+'</div><section class="panel table-panel"><div class="panel-heading"><div><h3>Holdings breakdown</h3><p>Sample investment allocation</p></div></div>'+table(["PLAN","INVESTED","CURRENT VALUE","ALLOCATION","STATUS"],state.investments.map(i=>'<tr><td><b>'+i.plan+'</b><small>'+i.id+'</small></td><td>'+money(i.principal)+'</td><td>'+money(i.principal+(i.projected-i.principal)*i.progress/100)+'</td><td><div class="progress"><i style="width:'+(i.principal/total*100)+'%"></i></div></td><td>'+status(i.status)+'</td></tr>').join(""))+'</section>'; }
-function transactionsPage() { return pageHead("ACTIVITY","Transaction history","Review every simulated wallet and investment activity.")+'<section class="panel table-panel"><div class="panel-heading"><div><h3>All transactions</h3><p>'+state.transactions.length+' records in this demo account</p></div><select class="period-select" id="transaction-filter"><option>All activity</option><option>Deposit</option><option>Investment</option><option>Withdrawal</option><option>Profit</option></select></div>'+table(["DESCRIPTION","TYPE","DATE","AMOUNT","STATUS"],transactionRows(state.transactions))+'</section>'; }
-function walletPage() { return pageHead("YOUR MONEY","Wallet","Manage your simulated wallet balance and explore demo transaction flows.")+'<div class="wallet-layout"><section class="wallet-card"><span>AVAILABLE DEMO BALANCE</span><strong>'+money(state.wallet)+'</strong><small>Simulated balance · Not withdrawable cash</small><div class="wallet-card-bottom"><span>VESTORA WALLET</span><span>•••• 2048</span></div></section><div class="wallet-actions"><article class="panel"><span class="action-icon mint-bg">'+icon("plus")+'</span><h3>Add funds</h3><p>Simulate a wallet deposit. No payment gateway is connected.</p><form id="deposit-form"><label>Amount (₹)<input type="number" name="amount" min="100" max="1000000" placeholder="e.g. 5000" required /></label><button class="btn btn-primary full">Simulate deposit</button></form></article><article class="panel"><span class="action-icon gold-bg">'+icon("arrow",18)+'</span><h3>Request withdrawal</h3><p>Explore the withdrawal request interface using demo funds.</p><form id="withdraw-form"><label>Amount (₹)<input type="number" name="amount" min="100" max="1000000" placeholder="e.g. 2000" required /></label><button class="btn btn-secondary full">Simulate withdrawal</button></form></article></div></div><div class="demo-banner">'+icon("shield",18)+'<div><b>No real money moves through Vestora.</b><span>Deposit and withdrawal forms update only this browser’s local demo state.</span></div></div>'; }
-function notificationsPage() { return pageHead("STAY IN THE LOOP","Notifications","Updates and reminders from your demo account.")+'<section class="panel notification-list">'+[['Investment update','Your Growth Select sample investment is progressing.','Today · 10:42 AM'],['Wallet activity','Your simulated wallet balance was updated.','Yesterday · 04:15 PM'],['Welcome to Vestora','Your demo investor space is ready to explore.','12 Dec 2026']].map(([a,b,c])=>'<article><span class="notification-icon">'+icon("bell")+'</span><div><b>'+a+'</b><p>'+b+'</p><small>'+c+'</small></div><i></i></article>').join("")+'</section>'; }
-function profilePage() { return pageHead("YOUR ACCOUNT","Profile & settings","Manage your demo profile information and preferences.")+'<div class="profile-layout"><section class="panel profile-card"><div class="profile-cover"></div><div class="profile-avatar">'+initials(state.user.name)+'</div><h3>'+state.user.name+'</h3><p>'+state.user.email+'</p><span class="status active">Demo investor</span><div class="profile-meta"><span>Member since</span><b>'+state.user.joined+'</b></div></section><section class="panel"><div class="panel-heading"><div><h3>Personal information</h3><p>These details are stored locally in your browser.</p></div></div><form id="profile-form" class="profile-form"><label>Full name<input name="name" value="'+state.user.name+'" required /></label><label>Email address<input name="email" type="email" value="'+state.user.email+'" required /></label><label>Phone number<input name="phone" value="'+state.user.phone+'" /></label><label>City<input name="city" value="'+state.user.city+'" /></label><button class="btn btn-primary">Save changes</button></form></section></div><section class="panel settings-row"><div><h3>Demo preferences</h3><p>Reset the sample account to its original state.</p></div><button class="btn btn-danger" data-action="reset">Reset demo data</button></section>'; }
-function supportPage() { return pageHead("WE'RE HERE TO HELP","How can we help?","Find answers or send a message to our demo support team.")+'<div class="support-layout"><section class="panel"><h3>Send us a message</h3><p>Our demo support form shows how a help request could work.</p><form id="support-form"><label>Topic<select name="topic"><option>Account & profile</option><option>Investment plans</option><option>Wallet & transactions</option><option>Technical issue</option></select></label><label>Your message<textarea name="message" rows="5" placeholder="Tell us how we can help..." required></textarea></label><button class="btn btn-primary">Submit demo request '+icon("arrow",15)+'</button></form></section><section class="panel support-contact"><span class="feature-icon">'+icon("help",22)+'</span><h3>Frequently asked</h3><details><summary>Is my information secure?</summary><p>This demo stores sample profile data in your browser only. Avoid entering sensitive information.</p></details><details><summary>Can I make a real investment?</summary><p>No. Vestora is a non-operational prototype.</p></details><details><summary>How do I reset the demo?</summary><p>Open Profile & settings and choose Reset demo data.</p></details><div class="support-email">✉ hello@vestora.demo</div></section></div>'; }
-function adminPage() {
-    const total=customers.reduce((s,c)=>s+c.invested,0);
-    return pageHead("PLATFORM CONTROL","Good evening, Admin.","A high-level view of your simulated Vestora platform.",'<button class="btn btn-secondary" data-action="export">Export report ↓</button>')+'<div class="demo-banner">'+icon("shield",18)+'<div><b>Administrator demo workspace</b><span>All customer records, investments and analytics are fictional sample data.</span></div></div><div class="metrics-grid">'+metric("Total customers","1,284",'<span class="positive">+8.2%</span> illustrative',"user")+metric("Total investments",money(total+425000),"Sample principal value","layers","blue-icon")+metric("Platform volume",money(1842500),"Simulated activity only","chart","gold-icon")+metric("Pending withdrawals","08","Requires demo review","wallet")+'</div><div class="dashboard-grid"><section class="panel performance-panel"><div class="panel-heading"><div><h3>Platform activity</h3><p>Illustrative monthly volume</p></div><span class="status active">Sample data</span></div><div class="chart-summary"><strong>₹18.42L</strong><span>+12.8% demo growth</span></div><div class="dashboard-chart">'+chart([22,28,25,38,34,49,45,57,53,66,62,78,73,86,81,95])+'</div><div class="chart-axis"><span>JUL</span><span>AUG</span><span>SEP</span><span>OCT</span><span>NOV</span><span>DEC</span></div></section><section class="panel"><div class="panel-heading"><div><h3>Platform snapshot</h3><p>Demo operational metrics</p></div></div><div class="admin-snapshot"><div><span>Active plans</span><b>3</b></div><div><span>Active investors</span><b>942</b></div><div><span>Pending reviews</span><b>8</b></div><div><span>Completed requests</span><b>156</b></div></div></section></div><section class="panel table-panel"><div class="panel-heading"><div><h3>Recent customers</h3><p>Sample customer records</p></div><button class="text-link" data-page="admin-customers">View customers '+icon("arrow",14)+'</button></div>'+table(["CUSTOMER","EMAIL","INVESTED","JOINED","STATUS"],customers.slice(0,4).map(c=>'<tr><td><b>'+c.name+'</b></td><td>'+c.email+'</td><td>'+money(c.invested)+'</td><td>'+c.joined+'</td><td>'+status(c.status)+'</td></tr>').join(""))+'</section>';
+const transactionRow = item => '<div class="transaction-row"><span class="transaction-icon">' + (item.amount > 0 ? "↙" : "↗") + '</span><div><b>' + item.detail + '</b><small>' + item.type + ' · ' + item.date + '</small></div><strong class="' + (item.amount > 0 ? "positive" : "") + '">' + (item.amount > 0 ? "+" : "−") + money(Math.abs(item.amount)) + '</strong></div>';
+function profilePage() {
+    return '<div class="page-intro"><span class="kicker">ACCOUNT</span><h1>Your profile</h1><p>Keep your details up to date.</p></div><form id="profile-form" class="form-panel profile-form"><div class="profile-avatar">' + state.user.name.slice(0,1) + '</div>' + field("Full name","name","text",state.user.name) + field("Email address","email","email",state.user.email) + field("Phone number","phone","tel",state.user.phone || "") + field("City","city","text",state.user.city || "") + '<button class="button button-primary button-wide">Save changes</button></form><button class="button button-outline button-wide logout-button" data-action="logout">Sign out</button>';
 }
-function adminCustomers() { return pageHead("CUSTOMER MANAGEMENT","Customers","Browse fictional investor accounts and their sample activity.")+'<section class="panel table-panel"><div class="panel-heading"><div><h3>Customer directory</h3><p>'+customers.length+' visible sample records</p></div><input class="table-search" id="customer-search" placeholder="Search customers..." /></div>'+table(["CUSTOMER","EMAIL","TOTAL INVESTED","JOINED","STATUS","ACTION"],customers.map(c=>'<tr><td><b>'+c.name+'</b></td><td>'+c.email+'</td><td>'+money(c.invested)+'</td><td>'+c.joined+'</td><td>'+status(c.status)+'</td><td><button class="text-link" data-action="customer-view" data-name="'+c.name+'">View</button></td></tr>').join(""))+'</section>'; }
-function adminPlans() { return pageHead("PRODUCT CONFIGURATION","Plan management","Review the illustrative investment plans displayed to demo customers.",button("Add sample plan +","add-plan","btn btn-secondary"))+'<div class="plan-grid app-plan-grid">'+plans.map(planCard).join("")+'</div><p class="disclaimer">Plan editing is intentionally limited in this prototype. No live financial product is configured.</p>'; }
-function adminInvestments() { return pageHead("INVESTMENT MONITORING","Investment records","Monitor simulated customer investment activity.")+'<section class="panel table-panel">'+table(["REFERENCE","CUSTOMER","PLAN","PRINCIPAL","STATUS"],state.investments.map(i=>'<tr><td><b>'+i.id+'</b></td><td>'+state.user.name+'</td><td>'+i.plan+'</td><td>'+money(i.principal)+'</td><td>'+status(i.status)+'</td></tr>').join(""))+'</section>'; }
-function adminTransactions() { return pageHead("FINANCIAL OPERATIONS","Transaction monitoring","Review sample deposits, withdrawals and investment activity.")+'<section class="panel table-panel">'+table(["REFERENCE","CUSTOMER","TYPE","AMOUNT","DATE","STATUS"],state.transactions.map(t=>'<tr><td><b>'+t.id+'</b></td><td>'+state.user.name+'</td><td>'+t.type+'</td><td>'+money(Math.abs(t.amount))+'</td><td>'+t.date+'</td><td>'+status(t.status)+'</td></tr>').join(""))+'</section>'; }
-function adminWithdrawals() { return pageHead("REQUEST REVIEW","Withdrawal requests","Review simulated withdrawal requests. No bank transfers are possible.")+'<section class="panel table-panel">'+table(["REQUEST","CUSTOMER","AMOUNT","DATE","STATUS","ACTION"],state.transactions.filter(t=>t.type==="Withdrawal").map(t=>'<tr><td><b>'+t.id+'</b></td><td>'+state.user.name+'</td><td>'+money(Math.abs(t.amount))+'</td><td>'+t.date+'</td><td>'+status(t.status)+'</td><td>'+(t.status==="Pending" ? '<button class="text-link" data-action="approve" data-id="'+t.id+'">Approve</button> · <button class="text-link danger-text" data-action="reject" data-id="'+t.id+'">Reject</button>' : "—")+'</td></tr>').join(""))+'</section>'; }
-
-function detailPage(id) {
-    const plan=plans.find(p=>p.id===id);
-    if (!plan) return plansPage();
-    return '<button class="back-link" data-page="plans">← Back to sample plans</button><div class="detail-layout"><section><div class="eyebrow">SAMPLE INVESTMENT · '+plan.category.toUpperCase()+'</div><h1>'+plan.name+'</h1><p class="detail-lede">'+plan.description+'</p><div class="detail-metrics"><div><span>Minimum amount</span><b>'+money(plan.amount)+'</b></div><div><span>Duration</span><b>'+plan.days+' days</b></div><div><span>Illustrative return</span><b class="green">'+plan.rate+'%</b></div></div><div class="panel detail-info"><h3>About this sample plan</h3><p>This fictional plan demonstrates how an investment opportunity could be presented. All projected values are hypothetical and are not based on market research or an actual investment product.</p><h4>Important information</h4><ul><li>Risk profile: '+plan.risk+'</li><li>Illustrative projection only — no return is guaranteed.</li><li>Actual investments may lose value, including the original capital.</li><li>This prototype does not execute trades or hold funds.</li></ul></div></section><aside class="panel invest-box"><div class="eyebrow">YOUR DEMO ALLOCATION</div><h3>Explore this plan</h3><div class="invest-amount">'+money(plan.amount)+'</div><span>Sample minimum investment</span><div class="estimate"><span>Illustrative projected value</span><b>'+money(plan.amount*(1+plan.rate/100))+'</b></div><div class="estimate"><span>Illustrative gain</span><b class="green">+ '+money(plan.amount*plan.rate/100)+'</b></div><button class="btn btn-primary full" data-action="invest-'+plan.id+'">Simulate investment '+icon("arrow",15)+'</button><p class="tiny-note">This action updates local demo data only. No money is collected.</p></aside></div>';
+function adminOverview() {
+    const totalInvested = state.users.reduce((sum,user)=>sum+(user.invested||0),0);
+    const activePlans = state.users.reduce((sum,user)=>sum+(user.investments||[]).filter(item=>item.status==="Active").length,0);
+    return '<div class="page-intro"><span class="kicker">CONTROL ROOM</span><h1>Overview</h1><p>A quick look at your platform activity.</p></div><div class="admin-stats"><article><small>TOTAL USERS</small><strong>' + state.users.length + '</strong><span>Registered accounts</span></article><article><small>ACTIVE PLANS</small><strong>' + activePlans + '</strong><span>Across all users</span></article><article><small>TOTAL INVESTED</small><strong>' + money(totalInvested) + '</strong><span>Sample principal</span></article><article><small>PROFITS ASSIGNED</small><strong>' + money(state.profits.reduce((sum,item)=>sum+item.amount,0)) + '</strong><span>Admin allocations</span></article></div><section class="content-section"><div class="section-line"><h2>Recent users</h2><button data-go="admin-users">All users ↗</button></div>' + state.users.slice(0,5).map(user=>'<div class="user-row"><span class="user-avatar">' + user.name.slice(0,1) + '</span><div><b>' + user.name + '</b><small>' + user.email + '</small></div><strong>' + money(user.invested||0) + '</strong></div>').join("") + '</section>';
 }
-
+function adminUsers() {
+    return '<div class="page-intro"><span class="kicker">PEOPLE</span><h1>Users</h1><p>Investor accounts registered on Vestora.</p></div><form id="user-form" class="form-panel"><h3>Add investor</h3>' + field("Full name","name","text","Investor name") + field("Email","email","email","investor@example.com") + '<button class="button button-primary button-wide">Add user</button></form><section class="content-section">' + state.users.map(user=>'<div class="user-row"><span class="user-avatar">' + user.name.slice(0,1) + '</span><div><b>' + user.name + '</b><small>' + user.email + '</small></div><strong>' + money(user.invested||0) + '</strong></div>').join("") + '</section>';
+}
+function adminProfits() {
+    return '<div class="page-intro"><span class="kicker">ACCOUNT OPERATIONS</span><h1>Assign profit</h1><p>Credit a sample profit to an investor account.</p></div><form id="profit-form" class="form-panel"><h3>New profit assignment</h3><label class="field">Investor<select name="email">' + state.users.map(user=>'<option value="' + user.email + '">' + user.name + ' · ' + user.email + '</option>').join("") + '</select></label>' + field("Amount (₹)","amount","number","Enter profit amount") + field("Note","note","text","Monthly profit allocation") + '<button class="button button-primary button-wide">Assign profit ↗</button></form><section class="content-section"><div class="section-line"><h2>Recent assignments</h2></div>' + state.profits.slice().reverse().map(item=>'<div class="transaction-row"><div><b>' + item.name + '</b><small>' + item.date + ' · ' + item.note + '</small></div><strong class="positive">+' + money(item.amount) + '</strong></div>').join("") + '</section>';
+}
+function adminPlans() {
+    return '<div class="page-intro"><span class="kicker">PRODUCTS</span><h1>Plans</h1><p>Investment plans currently available on the platform.</p></div><div class="plan-grid">' + plans.map(planCard).join("") + '</div>';
+}
 function render() {
-    if (page === "home" || page === "terms" || page === "privacy") { app.innerHTML = landing(); return; }
-    if (page === "login" || page === "signup") { app.innerHTML = auth(page); return; }
-    const pages = { dashboard, plans:plansPage, investments:investmentsPage, portfolio:portfolioPage, transactions:transactionsPage, wallet:walletPage, notifications:notificationsPage, profile:profilePage, support:supportPage, admin:adminPage, "admin-customers":adminCustomers, "admin-plans":adminPlans, "admin-investments":adminInvestments, "admin-transactions":adminTransactions, "admin-withdrawals":adminWithdrawals };
-    if (page.startsWith("detail-")) { app.innerHTML = shell(detailPage(page.replace("detail-",""))); return; }
-    if (page === "admin" || page.startsWith("admin-")) role = "admin";
-    else role = "customer";
-    app.innerHTML = shell((pages[page] || dashboard)());
+    if (page === "home" || page === "terms" || page === "privacy") { root.innerHTML = landing(); return; }
+    if (page === "login" || page === "signup") { root.innerHTML = auth(page); return; }
+    if (page === "plans") { root.innerHTML = shell(plansPage(), "Explore"); return; }
+    if (page.startsWith("admin")) role = "admin"; else role = "investor";
+    const views = { dashboard:investorHome, investments:investmentsPage, wallet:walletPage, profile:profilePage, "admin":adminOverview, "admin-users":adminUsers, "admin-profits":adminProfits, "admin-plans":adminPlans };
+    root.innerHTML = shell((views[page] || investorHome)(), role === "admin" ? "Admin" : "My account");
 }
-
-document.addEventListener("click", (event) => {
-    const pageTarget = event.target.closest("[data-page]");
+document.addEventListener("click", event => {
+    const goTarget = event.target.closest("[data-go]");
+    const investTarget = event.target.closest("[data-invest]");
     const actionTarget = event.target.closest("[data-action]");
-    if (pageTarget) { navigate(pageTarget.dataset.page); return; }
+    if (goTarget) { go(goTarget.dataset.go); return; }
+    if (investTarget) { go("plan-" + investTarget.dataset.invest); return; }
     if (!actionTarget) return;
-    const { action, id, name } = actionTarget.dataset;
-    if (action === "signup") { navigate("signup"); return; }
-    if (action === "mobile-nav" || action === "open-menu") { document.querySelector(".sidebar")?.classList.add("open"); document.querySelector(".mobile-overlay")?.classList.add("show"); }
-    if (action === "close-menu") { document.querySelector(".sidebar")?.classList.remove("open"); document.querySelector(".mobile-overlay")?.classList.remove("show"); }
-    if (action === "logout") { localStorage.removeItem("vestora-role"); role="customer"; navigate("home"); toast("You have signed out of the demo."); }
-    if (action === "reset") { localStorage.removeItem("vestora-demo-state"); location.reload(); }
-    if (action.startsWith("plan-")) navigate("detail-"+action.replace("plan-",""));
-    if (action === "add-plan") toast("Plan creation is a preview-only admin action.");
-    if (action === "customer-view") toast("Viewing demo record for "+name+".");
-    if (action === "export") {
-        const csv = ["Customer,Email,Invested,Status",...customers.map(c=>[c.name,c.email,c.invested,c.status].join(","))].join("\n");
-        const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download="vestora-demo-customers.csv"; a.click(); URL.revokeObjectURL(a.href); toast("Demo report exported.");
-    }
-    if (action === "approve" || action === "reject") {
-        const tx=state.transactions.find(t=>t.id===id);
-        if (tx) { tx.status=action==="approve" ? "Completed" : "Rejected"; save(); render(); toast("Demo request "+tx.status.toLowerCase()+"."); }
-    }
-    if (action.startsWith("invest-")) {
-        const plan=plans.find(p=>p.id===action.replace("invest-",""));
-        if (plan) {
-            if (state.wallet < plan.amount) { toast("Insufficient demo wallet balance. Add funds first."); navigate("wallet"); return; }
-            state.wallet-=plan.amount;
-            state.investments.unshift({id:"VST-"+Math.floor(10000+Math.random()*89999),plan:plan.name,principal:plan.amount,projected:plan.amount*(1+plan.rate/100),days:plan.days,progress:0,status:"Active",date:"14 Dec 2026"});
-            state.transactions.unshift({id:"TXN-"+Math.floor(10000+Math.random()*89999),type:"Investment",detail:plan.name,amount:-plan.amount,date:"14 Dec 2026",status:"Completed"});
-            save(); navigate("investments"); toast("Sample investment added to your demo portfolio.");
-        }
-    }
+    if (actionTarget.dataset.action === "logout") { go("home"); toast("You have signed out."); }
 });
-
-document.addEventListener("submit", (event) => {
+document.addEventListener("click", event => {
+    const target = event.target.closest("[data-plan-confirm]");
+    if (!target) return;
+    const plan = plans.find(item=>item.id===target.dataset.planConfirm);
+    if (!plan) return;
+    if (state.wallet < plan.amount) { toast("Your wallet balance is too low."); go("wallet"); return; }
+    state.wallet -= plan.amount;
+    const investment = { id:"VS"+Date.now().toString().slice(-6), plan:plan.name, principal:plan.amount, projected:plan.amount*(1+plan.rate/100), days:plan.days, progress:0, status:"Active", date:"15 Dec 2026" };
+    state.investments.unshift(investment);
+    state.transactions.unshift({ id:"TX"+Date.now(), type:"Investment", detail:plan.name, amount:-plan.amount, date:"15 Dec 2026", status:"Completed" });
+    save(); go("investments"); toast("Investment added to your portfolio.");
+});
+document.addEventListener("submit", event => {
     event.preventDefault();
     const form=event.target, data=new FormData(form);
     if (form.id==="auth-form") {
-        const email=data.get("email").trim();
-        if (!email) return;
-        if (page==="signup") state.user.name=data.get("name").trim();
-        state.user.email=email;
-        save();
-        if (email.toLowerCase() === "admin@vestora.demo") {
-            localStorage.setItem("vestora-role","admin"); role="admin"; navigate("admin"); toast("Welcome to the Vestora admin demo.");
-        } else {
-            localStorage.setItem("vestora-role","customer"); role="customer"; navigate("dashboard"); toast("Welcome to your Vestora demo workspace.");
-        }
+        const email=String(data.get("email")||"").trim();
+        const selectedRole=data.get("role");
+        if (selectedRole==="admin") { role="admin"; state.user={name:"Vestora Admin",email}; go("admin"); return; }
+        const account=state.users.find(user=>user.email.toLowerCase()===email.toLowerCase());
+        if (account) { state.user={...state.user,...account}; state.wallet=account.wallet||0; state.investments=structuredClone(account.investments||[]); state.transactions=structuredClone(account.transactions||[]); }
+        else { state.user={name:String(data.get("name")||email.split("@")[0]),email}; state.wallet=0; state.investments=[]; state.transactions=[]; state.users.push({id:"VS"+Date.now(),name:state.user.name,email,invested:0,wallet:0,profit:0,investments:[],transactions:[],status:"Active"}); }
+        save(); role="investor"; go("dashboard"); return;
     }
-    if (form.id==="deposit-form") {
+    if (form.id==="deposit-form" || form.id==="withdraw-form") {
         const amount=Number(data.get("amount"));
-        if (amount<100 || amount>1000000) { toast("Enter an amount between ₹100 and ₹10,00,000."); return; }
-        state.wallet+=amount;
-        state.transactions.unshift({id:"TXN-"+Date.now().toString().slice(-6),type:"Deposit",detail:"Simulated wallet deposit",amount,date:"14 Dec 2026",status:"Completed"});
-        save(); render(); toast(money(amount)+" added to your demo wallet.");
+        if (!Number.isFinite(amount)||amount<100) { toast("Enter an amount of at least ₹100."); return; }
+        if (form.id==="withdraw-form" && amount>state.wallet) { toast("Insufficient wallet balance."); return; }
+        state.wallet += form.id==="deposit-form" ? amount : -amount;
+        state.transactions.unshift({id:"TX"+Date.now(),type:form.id==="deposit-form"?"Deposit":"Withdrawal",detail:form.id==="deposit-form"?"Wallet funding":"Withdrawal request",amount:form.id==="deposit-form"?amount:-amount,date:"15 Dec 2026",status:form.id==="deposit-form"?"Completed":"Pending"});
+        save(); render(); toast("Your request has been recorded."); return;
     }
-    if (form.id==="withdraw-form") {
-        const amount=Number(data.get("amount"));
-        if (amount<100 || amount>state.wallet) { toast("Enter a valid amount within your demo wallet balance."); return; }
-        state.wallet-=amount;
-        state.transactions.unshift({id:"TXN-"+Date.now().toString().slice(-6),type:"Withdrawal",detail:"Demo withdrawal request",amount:-amount,date:"14 Dec 2026",status:"Pending"});
-        save(); render(); toast("Demo withdrawal request submitted.");
+    if (form.id==="profile-form") { state.user.name=data.get("name");state.user.email=data.get("email");state.user.phone=data.get("phone");state.user.city=data.get("city");save();render();toast("Profile updated.");return; }
+    if (form.id==="user-form") {
+        const name=String(data.get("name")).trim(), email=String(data.get("email")).trim();
+        if(state.users.some(user=>user.email.toLowerCase()===email.toLowerCase())){toast("This email already exists.");return;}
+        state.users.push({id:"VS"+Date.now(),name,email,invested:0,wallet:0,profit:0,investments:[],transactions:[],status:"Active"});
+        save();render();toast("Investor account created.");return;
     }
-    if (form.id==="profile-form") {
-        state.user.name=data.get("name"); state.user.email=data.get("email"); state.user.phone=data.get("phone"); state.user.city=data.get("city");
-        save(); render(); toast("Your demo profile has been updated.");
-    }
-    if (form.id==="support-form") { form.reset(); toast("Demo support request submitted successfully."); }
-});
-
-document.addEventListener("change", (event) => {
-    if (event.target.id==="transaction-filter") {
-        const filter=event.target.value;
-        const items=filter==="All activity" ? state.transactions : state.transactions.filter(t=>t.type===filter);
-        const body=document.querySelector("tbody");
-        if (body) body.innerHTML=transactionRows(items);
+    if (form.id==="profit-form") {
+        const email=data.get("email"), amount=Number(data.get("amount")), user=state.users.find(item=>item.email===email);
+        if(!user||!Number.isFinite(amount)||amount<=0){toast("Enter a valid profit amount.");return;}
+        user.wallet=(user.wallet||0)+amount; user.profit=(user.profit||0)+amount; user.transactions||=[];
+        const assignment={id:"PF"+Date.now(),email,name:user.name,amount,note:String(data.get("note")||"Profit allocation"),date:"15 Dec 2026"};
+        state.profits.push(assignment); user.transactions.unshift({id:assignment.id,type:"Profit",detail:assignment.note,amount,date:assignment.date,status:"Completed"});
+        if(state.user.email===email){state.wallet+=amount;state.transactions.unshift(user.transactions[0]);}
+        save();render();toast("Profit assigned successfully.");return;
     }
 });
-document.addEventListener("input", (event) => {
-    if (event.target.id==="customer-search") {
-        const query=event.target.value.toLowerCase();
-        document.querySelectorAll("tbody tr").forEach(row=>row.style.display=row.textContent.toLowerCase().includes(query)?"":"none");
-    }
-});
-window.addEventListener("hashchange",()=>{ page=location.hash.replace("#","")||"home"; render(); });
-if (page==="home" && localStorage.getItem("vestora-role")==="customer" && location.hash==="#dashboard") page="dashboard";
+function detailPage(id) {
+    const plan=plans.find(item=>item.id===id);
+    if(!plan)return plansPage();
+    return '<div class="page-intro"><button class="back-link" data-go="plans">← All plans</button><span class="kicker">' + plan.category + '</span><h1>' + plan.name + '</h1><p>' + plan.description + '</p></div><section class="detail-card tone-' + plans.indexOf(plan)%3 + '"><small>MINIMUM INVESTMENT</small><strong>' + money(plan.amount) + '</strong><div class="plan-foot"><span>' + plan.days + ' days</span><span>' + plan.rate + '% illustrative return</span></div></section><div class="form-panel"><h3>Plan overview</h3><p>Duration: ' + plan.days + ' days</p><p>Risk profile: ' + plan.risk + '</p><p>Projected value: ' + money(plan.amount*(1+plan.rate/100)) + '</p><button class="button button-primary button-wide" data-plan-confirm="' + plan.id + '">Continue ↗</button></div>';
+}
+const originalRender = render;
+render = function() {
+    if (page.startsWith("plan-")) { role="investor"; root.innerHTML=shell(detailPage(page.slice(5)),"Plan details"); return; }
+    originalRender();
+};
+window.addEventListener("hashchange",()=>{page=location.hash.slice(1)||"home";render();});
 render();
