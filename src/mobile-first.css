@@ -64,7 +64,8 @@ td small { font-size: 10px; }
 .mobile-bottom-nav { display: none; }
 
 @media (max-width: 760px) {
-    body { font-size: 15px; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+    body { font-size: 15px; padding-bottom: 0; }
+    .app-shell { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
     .wrap { width: min(100% - 36px, 560px); }
     .site-nav { height: 66px; }
     .hero { padding: 44px 0 50px; gap: 26px; }
