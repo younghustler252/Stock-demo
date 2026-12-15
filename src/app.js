@@ -35,10 +35,10 @@ const toast = (message) => {
 };
 const go = (next) => { page = next; location.hash = next; render(); window.scrollTo(0, 0); };
 const button = (label, target, cls = "button button-primary") => '<button class="' + cls + '" data-go="' + target + '">' + label + '</button>';
-const navItems = role === "admin"
+const navItems = () => role === "admin"
     ? [["admin","Overview","home"],["admin-users","Users","users"],["admin-plans","Plans","investments"],["admin-profits","Profits","chart"]]
     : [["dashboard","Home","home"],["investments","Investments","investments"],["wallet","Wallet","wallet"],["profile","Profile","profile"]];
-const bottomNav = () => '<nav class="bottom-nav">' + navItems.map(([target,label,glyph]) => '<button data-go="' + target + '" class="' + (page === target ? "selected" : "") + '"><span>' + icon(glyph) + '</span><small>' + label + '</small></button>').join("") + '</nav>';
+const bottomNav = () => '<nav class="bottom-nav">' + navItems().map(([target,label,glyph]) => '<button data-go="' + target + '" class="' + (page === target ? "selected" : "") + '"><span>' + icon(glyph) + '</span><small>' + label + '</small></button>').join("") + '</nav>';
 const header = (label) => '<header class="app-header"><a class="wordmark" href="#dashboard"><i>V</i> vestora</a><span>' + label + '</span><button class="avatar" data-go="profile">' + (state.user.name || "V").slice(0,1).toUpperCase() + '</button></header>';
 const shell = (content, label = "Your account") => '<div class="app-view">' + header(label) + '<main class="app-content">' + content + '</main>' + bottomNav() + '</div>';
 const field = (label,name,type="text",placeholder="") => '<label class="field">' + label + '<input name="' + name + '" type="' + type + '" placeholder="' + placeholder + '" required></label>';
